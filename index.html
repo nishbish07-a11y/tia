@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOVE_LETTER.exe</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050505;
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow: hidden;
+      height: 100vh;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.72);
+      pointer-events: none;
+      z-index: 10;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    #controls {
+      position: fixed;
+      bottom: 14px;
+      right: 16px;
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+    #controls button {
+      background: rgba(20, 20, 20, 0.85);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    #controls button:hover {
+      background: #ff4d6d;
+      border-color: #ff4d6d;
+    }
+    #tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(10, 10, 10, 0.92);
+      border: 1px solid rgba(255, 77, 109, 0.7);
+      color: #ffd6e0;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      display: none;
+      z-index: 20;
+    }
+    #errorMsg {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      color: #ccc;
+      font-size: 14px;
+      line-height: 1.6;
+      display: none;
+      z-index: 15;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="hud">
+    <div>LOVE_LETTER.exe  |  <span id="stats">words 0 · langs 52</span></div>
+    <div id="zoomReadout">zoom 1.0x</div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+  <div id="tooltip"></div>
+  <div id="errorMsg">
+    Could not find <b>photo.jpg</b> in the same folder.<br/>
+    Put your photo here as <b>photo.jpg</b> and refresh.
+  </div>
+
+  <div id="controls">
+    <button id="replayBtn">Replay Zoom</button>
+    <button id="resetBtn">Reset View</button>
+  </div>
+
+  <script>
+    const PHOTO_FILE = "photo.jpg";
+    const ROW_HEIGHT = 7;
+    const FONT_SPEC = "700 6px system-ui, sans-serif";
+    const BG_PHOTO_OPACITY = 0.14;
+    const INTRO_DURATION = 8000;   // 8 seconds
+    const LENS_RADIUS = 105;       // Hover spotlight/magnifier size
+    const LENS_ZOOM = 2.2;         // How much the text zooms under cursor
+
+    const phrases = [
+      ["ENGLISH", "I love you"], ["HINDI", "मैं तुमसे प्यार करता हूँ"],
+      ["BENGALI", "আমি তোমাকে ভালোবাসি"], ["TAMIL", "நான் உன்னை காதலிக்கிறேன்"],
+      ["TELUGU", "నేను నిన్ను ప్రేమిస్తున్నాను"], ["MARATHI", "मी तुझ्यावर प्रेम करतो"],
+      ["GUJARATI", "હું તને પ્રેમ કરું છું"], ["PUNJABI", "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ"],
+      ["MALAYALAM", "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു"], ["KANNADA", "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ"],
+      ["URDU", "میں تم سے پیار کرتا ہوں"], ["ODIA", "ମୁଁ ତୁମକୁ ଭଲ ପାଏ"],
+      ["ASSAMESE", "মই তোমাক ভাল পাওঁ"], ["NEPALI", "म तिमीलाई माया गर्छु"],
+      ["SINHALA", "මම ඔයාට ආදරෙයි"], ["SPANISH", "Te amo"],
+      ["FRENCH", "Je t'aime"], ["GERMAN", "Ich liebe dich"],
+      ["ITALIAN", "Ti amo"], ["PORTUGUESE", "Eu te amo"],
+      ["JAPANESE", "愛してる"], ["KOREAN", "사랑해"],
+      ["CHINESE", "我爱你"], ["ARABIC", "أحبك"],
+      ["RUSSIAN", "Я тебя люблю"], ["TURKISH", "Seni seviyorum"],
+      ["GREEK", "Σ' αγαπώ"], ["DUTCH", "Ik hou van jou"],
+      ["SWEDISH", "Jag älskar dig"], ["FINNISH", "Rakastan sinua"],
+      ["NORWEGIAN", "Jeg elsker deg"], ["DANISH", "Jeg elsker dig"],
+      ["POLISH", "Kocham cię"], ["CZECH", "Miluji tě"],
+      ["INDONESIAN", "Aku cinta kamu"], ["MALAY", "Saya cinta padamu"],
+      ["VIETNAMESE", "Anh yêu em"], ["THAI", "ฉันรักคุณ"],
+      ["SWAHILI", "Nakupenda"], ["HUNGARIAN", "Szeretlek"],
+      ["HEBREW", "אני אוהב אותך"], ["PERSIAN", "دوستت دارم"],
+      ["TAGALOG", "Mahal kita"], ["ROMANIAN", "Te iubesc"],
+      ["UKRAINIAN", "Я тебе кохаю"], ["IRISH", "Is breá liom thú"],
+      ["HAWAIIAN", "Aloha au iā ʻoe"], ["ICELANDIC", "Ég elska þig"],
+      ["CROATIAN", "Volim te"], ["SERBIAN", "Волим те"],
+      ["SLOVAK", "Ľúbim ťa"], ["BULGARIAN", "Обичам те"]
+    ];
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const maskCanvas = document.createElement("canvas");
+    const mctx = maskCanvas.getContext("2d");
+
+    const tooltip = document.getElementById("tooltip");
+    const statsEl = document.getElementById("stats");
+    const zoomEl = document.getElementById("zoomReadout");
+    const errorMsg = document.getElementById("errorMsg");
+
+    let width, height;
+    let img = null;
+    let tiles = [];
+    let centerTile = null;
+    let bounds = { x: 0, y: 0, w: 0, h: 0 };
+
+    let scale = 1, offsetX = 0, offsetY = 0;
+    let mouseX = -9999, mouseY = -9999;
+    let isDragging = false, dragX = 0, dragY = 0;
+    let introActive = false, introStart = 0;
+
+    function resize() {
+      width = canvas.width = maskCanvas.width = window.innerWidth;
+      height = canvas.height = maskCanvas.height = window.innerHeight;
+      if (img) buildPortrait(false);
+    }
+    window.addEventListener("resize", resize);
+
+    function buildPortrait(playIntro = true) {
+      tiles = [];
+      centerTile = null;
+
+      const maxW = Math.min(width * 0.9, 920);
+      const maxH = Math.min(height * 0.88, 920);
+      const ratio = Math.min(maxW / img.width, maxH / img.height);
+      const drawW = Math.floor(img.width * ratio);
+      const drawH = Math.floor(img.height * ratio);
+
+      bounds = {
+        x: (width - drawW) / 2,
+        y: (height - drawH) / 2,
+        w: drawW,
+        h: drawH
+      };
+
+      ctx.font = FONT_SPEC;
+      let closestDist = Infinity;
+      const midX = drawW / 2;
+      const midY = drawH / 2;
+
+      for (let y = 0; y < drawH; y += ROW_HEIGHT) {
+        let x = 0;
+        while (x < drawW) {
+          const isCenter = Math.abs(x - midX) < 35 && Math.abs(y - midY) < 10;
+          const [lang, text] = isCenter
+            ? ["ENGLISH", "I love you"]
+            : phrases[Math.floor(Math.random() * phrases.length)];
+
+          const w = ctx.measureText(text).width + 3;
+          const tile = {
+            x: bounds.x + x,
+            y: bounds.y + y,
+            w,
+            lang,
+            text
+          };
+          tiles.push(tile);
+
+          const d = Math.hypot(x - midX, y - midY);
+          if (d < closestDist && text === "I love you") {
+            closestDist = d;
+            centerTile = tile;
+          }
+          x += w;
+        }
+      }
+
+      statsEl.textContent = `words ${tiles.length} · langs ${phrases.length}`;
+      if (playIntro) startIntro();
+      else resetView();
+    }
+
+    function resetView() {
+      introActive = false;
+      scale = 1;
+      offsetX = 0;
+      offsetY = 0;
+    }
+
+    function startIntro() {
+      if (!centerTile) { resetView(); return; }
+      introActive = true;
+      introStart = performance.now();
+    }
+
+    function animate(now) {
+      if (introActive && centerTile) {
+        const t = Math.min((now - introStart) / INTRO_DURATION, 1);
+        const ease = 1 - Math.pow(1 - t, 4); // Smooth 8-second ease-out
+        const startScale = 26;
+        scale = startScale + (1 - startScale) * ease;
+
+        const targetOffsetX = width / 2 - (centerTile.x + centerTile.w / 2) * scale;
+        const targetOffsetY = height / 2 - (centerTile.y + 3) * scale;
+        offsetX = targetOffsetX * (1 - ease);
+        offsetY = targetOffsetY * (1 - ease);
+
+        if (t >= 1) introActive = false;
+      }
+
+      zoomEl.textContent = `zoom ${scale.toFixed(1)}x`;
+      render();
+      requestAnimationFrame(animate);
+    }
+
+    function drawVisibleText(targetCtx, worldLeft, worldTop, worldRight, worldBottom) {
+      targetCtx.font = FONT_SPEC;
+      targetCtx.textBaseline = "top";
+      targetCtx.fillStyle = "#fff";
+
+      for (let i = 0; i < tiles.length; i++) {
+        const t = tiles[i];
+        if (
+          t.x + t.w < worldLeft || t.x > worldRight ||
+          t.y + ROW_HEIGHT < worldTop || t.y > worldBottom
+        ) continue;
+        targetCtx.fillText(t.text, t.x, t.y);
+      }
+    }
+
+    function render() {
+      ctx.fillStyle = "#050505";
+      ctx.fillRect(0, 0, width, height);
+      if (!img) return;
+
+      const worldLeft = -offsetX / scale;
+      const worldTop = -offsetY / scale;
+      const worldRight = (width - offsetX) / scale;
+      const worldBottom = (height - offsetY) / scale;
+
+      // 1. Faint photo underneath (colorful during intro, B&W after)
+      if (BG_PHOTO_OPACITY > 0) {
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = BG_PHOTO_OPACITY;
+        ctx.filter = introActive
+          ? "saturate(1.3) contrast(1.2)"
+          : "grayscale(100%) contrast(1.25)";
+        ctx.drawImage(img, bounds.x, bounds.y, bounds.w, bounds.h);
+        ctx.restore();
+      }
+
+      // 2. Crisp vector text portrait (colorful during intro, B&W after)
+      mctx.clearRect(0, 0, width, height);
+      mctx.save();
+      mctx.translate(offsetX, offsetY);
+      mctx.scale(scale, scale);
+      drawVisibleText(mctx, worldLeft, worldTop, worldRight, worldBottom);
+
+      mctx.globalCompositeOperation = "source-in";
+      mctx.filter = introActive
+        ? "saturate(1.8) contrast(1.25) brightness(1.25)"
+        : "grayscale(100%) contrast(1.35) brightness(1.15)";
+      mctx.drawImage(img, bounds.x, bounds.y, bounds.w, bounds.h);
+      mctx.filter = "none";
+      mctx.globalCompositeOperation = "source-over";
+      mctx.restore();
+
+      ctx.drawImage(maskCanvas, 0, 0);
+
+      // 3. Magnifying glass + COLORFUL glowing text spotlight on hover
+      if (!introActive && !isDragging && mouseX > -100) {
+        const worldMX = (mouseX - offsetX) / scale;
+        const worldMY = (mouseY - offsetY) / scale;
+        const lensScale = scale * LENS_ZOOM;
+        const lensOffsetX = mouseX - worldMX * lensScale;
+        const lensOffsetY = mouseY - worldMY * lensScale;
+
+        const lLeft = -lensOffsetX / lensScale;
+        const lTop = -lensOffsetY / lensScale;
+        const lRight = (width - lensOffsetX) / lensScale;
+        const lBottom = (height - lensOffsetY) / lensScale;
+
+        // Dark circular backdrop so zoomed text is crisp
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mouseX, mouseY, LENS_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(5, 5, 5, 0.92)";
+        ctx.fill();
+        ctx.restore();
+
+        // Warm subtle glow inside the lens
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mouseX, mouseY, LENS_RADIUS, 0, Math.PI * 2);
+        ctx.clip();
+        const grad = ctx.createRadialGradient(mouseX, mouseY, 10, mouseX, mouseY, LENS_RADIUS);
+        grad.addColorStop(0, "rgba(255, 110, 140, 0.16)");
+        grad.addColorStop(1, "rgba(255, 190, 90, 0.04)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(mouseX - LENS_RADIUS, mouseY - LENS_RADIUS, LENS_RADIUS * 2, LENS_RADIUS * 2);
+        ctx.restore();
+
+        // Draw magnified colorful text masked to the photo
+        mctx.clearRect(0, 0, width, height);
+        mctx.save();
+        mctx.beginPath();
+        mctx.arc(mouseX, mouseY, LENS_RADIUS, 0, Math.PI * 2);
+        mctx.clip();
+
+        mctx.translate(lensOffsetX, lensOffsetY);
+        mctx.scale(lensScale, lensScale);
+        drawVisibleText(mctx, lLeft, lTop, lRight, lBottom);
+
+        mctx.globalCompositeOperation = "source-in";
+        mctx.filter = "saturate(2.0) contrast(1.3) brightness(1.35)";
+        mctx.drawImage(img, bounds.x, bounds.y, bounds.w, bounds.h);
+        mctx.filter = "none";
+        mctx.globalCompositeOperation = "source-over";
+        mctx.restore();
+
+        ctx.drawImage(maskCanvas, 0, 0);
+
+        // Subtle glowing lens border
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mouseX, mouseY, LENS_RADIUS, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 200, 140, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Tooltip for hovered word
+        let hovered = null;
+        for (let i = 0; i < tiles.length; i++) {
+          const t = tiles[i];
+          if (
+            worldMX >= t.x && worldMX <= t.x + t.w &&
+            worldMY >= t.y && worldMY <= t.y + ROW_HEIGHT
+          ) {
+            hovered = t;
+            break;
+          }
+        }
+        if (hovered) {
+          tooltip.style.display = "block";
+          tooltip.style.left = (mouseX + 18) + "px";
+          tooltip.style.top = (mouseY + 18) + "px";
+          tooltip.textContent = `${hovered.lang} · ${hovered.text}`;
+        } else {
+          tooltip.style.display = "none";
+        }
+      } else {
+        tooltip.style.display = "none";
+      }
+    }
+
+    function loadPhoto(src) {
+      const image = new Image();
+      image.onload = () => {
+        errorMsg.style.display = "none";
+        img = image;
+        buildPortrait(true);
+      };
+      image.onerror = () => {
+        errorMsg.style.display = "block";
+      };
+      image.src = src;
+    }
+
+    document.getElementById("replayBtn").addEventListener("click", () => {
+      if (img) startIntro();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", resetView);
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      introActive = false;
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      const newScale = Math.min(Math.max(scale * factor, 0.5), 25);
+      offsetX = e.clientX - ((e.clientX - offsetX) / scale) * newScale;
+      offsetY = e.clientY - ((e.clientY - offsetY) / scale) * newScale;
+      scale = newScale;
+    }, { passive: false });
+
+    canvas.addEventListener("mousedown", (e) => {
+      introActive = false;
+      isDragging = true;
+      dragX = e.clientX - offsetX;
+      dragY = e.clientY - offsetY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+      if (isDragging) {
+        offsetX = e.clientX - dragX;
+        offsetY = e.clientY - dragY;
+      }
+    });
+
+    window.addEventListener("mouseup", () => { isDragging = false; });
+
+    resize();
+    loadPhoto(PHOTO_FILE);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
